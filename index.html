@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MU · Micron Stock Prediction Model</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    :root {
+      --bg: #0a0c0e;
+      --surface: #111416;
+      --surface2: #181b1e;
+      --border: rgba(255,255,255,0.07);
+      --border2: rgba(255,255,255,0.12);
+      --text: #e8eaec;
+      --muted: #6b7280;
+      --accent: #4f8ef7;
+      --accent2: #22d3a0;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --green: #22d3a0;
+      --green-dim: rgba(34,211,160,0.12);
+      --blue-dim: rgba(79,142,247,0.1);
+      --red-dim: rgba(239,68,68,0.1);
+      --font-body: 'Geist', sans-serif;
+      --font-mono: 'DM Mono', monospace;
+      --font-serif: 'Instrument Serif', serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container { max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem; position: relative; z-index: 1; }
+
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1.5rem;
+      padding: 2.5rem 0 2rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+    }
+
+    .ticker-block { display: flex; align-items: center; gap: 1rem; }
+
+    .ticker-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      background: var(--blue-dim);
+      border: 1px solid rgba(79,142,247,0.25);
+      border-radius: 4px;
+      padding: 3px 8px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.6rem, 4vw, 2.4rem);
+      font-weight: 400;
+      font-style: italic;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    h1 em {
+      font-style: normal;
+      color: var(--accent2);
+    }
+
+    .header-right { text-align: right; }
+    .current-price {
+      font-family: var(--font-mono);
+      font-size: 2.4rem;
+      font-weight: 500;
+      color: var(--text);
+      letter-spacing: -0.02em;
+      transition: color 0.4s;
+    }
+    .price-sub { font-size: 12px; color: var(--accent2); font-family: var(--font-mono); margin-top: 2px; }
+
+    /* Live indicator */
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-family: var(--font-mono);
+      letter-spacing: 0.1em;
+      color: var(--accent2);
+      background: var(--green-dim);
+      border: 1px solid rgba(34,211,160,0.25);
+      border-radius: 20px;
+      padding: 2px 8px;
+      margin-top: 4px;
+    }
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent2);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    .price-change-pos { color: var(--accent2) !important; }
+    .price-change-neg { color: var(--danger) !important; }
+    .price-change-neu { color: var(--muted) !important; }
+
+    /* Loading skeleton */
+    .skeleton {
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Pills */
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .pill {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      letter-spacing: 0.06em;
+      padding: 3px 10px;
+      border-radius: 20px;
+      border: 1px solid;
+    }
+    .pill-blue { color: var(--accent); border-color: rgba(79,142,247,0.3); background: var(--blue-dim); }
+    .pill-green { color: var(--accent2); border-color: rgba(34,211,160,0.3); background: var(--green-dim); }
+    .pill-amber { color: var(--warn); border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.08); }
+
+    /* Metric grid */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 2rem;
+    }
+    .metric {
+      background: var(--surface);
+      padding: 1.1rem 1.2rem;
+      transition: background 0.2s;
+    }
+    .metric:hover { background: var(--surface2); }
+    .metric .m-label { font-size: 11px; font-family: var(--font-mono); color: var(--muted); letter-spacing: 0.08em; margin-bottom: 6px; text-transform: uppercase; }
+    .metric .m-val { font-size: 1.5rem; font-weight: 500; color: var(--text); font-family: var(--font-mono); }
+    .metric .m-sub { font-size: 11px; color: var(--accent2); margin-top: 3px; font-family: var(--font-mono); }
+
+    /* Price flash animation */
+    @keyframes flashGreen {
+      0% { color: var(--accent2); }
+      100% { color: var(--text); }
+    }
+    @keyframes flashRed {
+      0% { color: var(--danger); }
+      100% { color: var(--text); }
+    }
+    .flash-green { animation: flashGreen 1.5s ease-out; }
+    .flash-red { animation: flashRed 1.5s ease-out; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 2px; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+    .tab {
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      padding: 0.6rem 1.1rem;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: color 0.2s, border-color 0.2s;
+      letter-spacing: 0.04em;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Controls */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.4rem;
+      margin-bottom: 1.4rem;
+    }
+    .ctrl label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+    .ctrl label span {
+      color: var(--accent2);
+      font-weight: 500;
+    }
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 2px;
+      background: var(--border2);
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid var(--bg);
+      transition: transform 0.15s;
+    }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+    /* Price output */
+    .pred-output {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      margin-bottom: 1.4rem;
+      flex-wrap: wrap;
+    }
+    .pred-price-val {
+      font-family: var(--font-mono);
+      font-size: 3rem;
+      font-weight: 500;
+      color: var(--text);
+      letter-spacing: -0.03em;
+    }
+    .pred-label { font-size: 12px; color: var(--muted); font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+    .upside-badge {
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      font-weight: 500;
+      padding: 6px 16px;
+      border-radius: 6px;
+      border: 1px solid;
+    }
+    .upside-pos { color: var(--accent2); border-color: rgba(34,211,160,0.3); background: var(--green-dim); }
+    .upside-neg { color: var(--danger); border-color: rgba(239,68,68,0.3); background: var(--red-dim); }
+
+    /* Chart wrapper */
+    .chart-wrap { position: relative; width: 100%; height: 280px; margin-bottom: 1.4rem; }
+
+    /* Factors */
+    .factors {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .factor {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 1rem;
+      font-size: 12px;
+      font-family: var(--font-mono);
+    }
+    .f-label { color: var(--muted); min-width: 120px; letter-spacing: 0.04em; }
+    .f-bar { height: 3px; flex: 1; border-radius: 2px; }
+    .f-status { letter-spacing: 0.04em; }
+    .f-green { color: var(--accent2); }
+    .f-amber { color: var(--warn); }
+    .f-blue { color: var(--accent); }
+
+    /* Financials table */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-family: var(--font-mono); }
+    th { text-align: left; color: var(--muted); font-weight: 400; padding: 8px 10px; border-bottom: 1px solid var(--border); letter-spacing: 0.06em; font-size: 11px; text-transform: uppercase; }
+    td { padding: 9px 10px; color: var(--text); border-bottom: 1px solid var(--border); }
+    td.num { text-align: right; }
+    td.g { color: var(--accent2); }
+    td.b { color: var(--accent); }
+    tr:hover td { background: var(--surface2); }
+
+    /* Scenarios */
+    .scenarios { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-bottom: 1.4rem; }
+    .sc {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.1rem;
+      background: var(--surface);
+    }
+    .sc-label { font-size: 11px; font-family: var(--font-mono); color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+    .sc-price { font-family: var(--font-mono); font-size: 1.6rem; font-weight: 500; margin-bottom: 4px; }
+    .sc-up { font-size: 11px; font-family: var(--font-mono); margin-bottom: 8px; }
+    .sc-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .sc-bull { border-color: rgba(34,211,160,0.25); }
+    .sc-bull .sc-price { color: var(--accent2); }
+    .sc-bull .sc-up { color: var(--accent2); }
+    .sc-base .sc-price { color: var(--accent); }
+    .sc-base .sc-up { color: var(--accent); }
+    .sc-bear { border-color: rgba(239,68,68,0.2); }
+    .sc-bear .sc-price { color: var(--danger); }
+    .sc-bear .sc-up { color: var(--danger); }
+
+    /* Disclaimer */
+    .disclaimer {
+      margin-top: 2.5rem;
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      line-height: 1.7;
+      letter-spacing: 0.02em;
+    }
+    .disclaimer strong { color: var(--warn); }
+
+    footer {
+      text-align: center;
+      padding: 2rem 0 1rem;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    /* Legend */
+    .legend { display: flex; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
+    .leg { display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: var(--font-mono); color: var(--muted); }
+    .leg-dot { width: 10px; height: 3px; border-radius: 2px; }
+
+    /* Refresh button */
+    .refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 10px;
+      cursor: pointer;
+      transition: color 0.2s, border-color 0.2s;
+      margin-top: 6px;
+    }
+    .refresh-btn:hover { color: var(--text); border-color: var(--border2); }
+    .refresh-btn.spinning svg { animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Price status bar */
+    .price-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      .metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .controls-grid { grid-template-columns: 1fr; }
+      .factors { grid-template-columns: 1fr; }
+      .scenarios { grid-template-columns: 1fr; }
+      header { flex-direction: column; }
+      .header-right { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div>
+      <div class="ticker-block">
+        <span class="ticker-badge">NASDAQ · MU</span>
+      </div>
+      <h1>Micron Technology<br><em>Stock Prediction Model</em></h1>
+      <div class="pills" style="margin-top:10px">
+        <span class="pill pill-blue">Semiconductor · Memory</span>
+        <span class="pill pill-green">Strong Buy · 25/25 Analysts</span>
+        <span class="pill pill-amber">AI Beneficiary · HBM</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="m-label" style="font-family:var(--font-mono);font-size:11px;color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:4px">Live Price</div>
+      <div class="current-price" id="live-price">—</div>
+      <div class="price-status">
+        <div class="price-sub" id="price-change-display">Loading...</div>
+        <div class="live-badge" id="live-badge" style="display:none">
+          <div class="live-dot"></div>LIVE
+        </div>
+      </div>
+      <button class="refresh-btn" id="refresh-btn" onclick="fetchLivePrice(true)">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+          <path d="M21 3v5h-5"/>
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
+          <path d="M8 16H3v5"/>
+        </svg>
+        Refresh
+      </button>
+      <div id="last-updated" style="font-size:10px;color:var(--muted);font-family:var(--font-mono);margin-top:4px;"></div>
+    </div>
+  </header>
+
+  <!-- Metrics -->
+  <div class="metrics">
+    <div class="metric">
+      <div class="m-label">Q2 FY2026 Revenue</div>
+      <div class="m-val">$23.9B</div>
+      <div class="m-sub">+196% YoY</div>
+    </div>
+    <div class="metric">
+      <div class="m-label">Q2 EPS Diluted</div>
+      <div class="m-val">$12.20</div>
+      <div class="m-sub">Beat est. $8.60 by 42%</div>
+    </div>
+    <div class="metric">
+      <div class="m-label">Forward P/E</div>
+      <div class="m-val" id="live-pe">~12×</div>
+      <div class="m-sub">vs NVDA 24×, AMD 35×</div>
+    </div>
+    <div class="metric">
+      <div class="m-label">Avg Price Target</div>
+      <div class="m-val">$530</div>
+      <div class="m-sub">50 analyst consensus</div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('predict', this)">Prediction Model</button>
+    <button class="tab" onclick="showTab('financials', this)">Financials</button>
+    <button class="tab" onclick="showTab('scenarios', this)">Scenarios</button>
+  </div>
+
+  <!-- Prediction Tab -->
+  <div id="tab-predict" class="tab-panel active">
+    <div class="controls-grid">
+      <div class="ctrl">
+        <label>Revenue Growth Rate (FY2026E) <span id="rev-out">65%</span></label>
+        <input type="range" id="rev" min="40" max="120" step="1" value="65" oninput="updateVal('rev','%')">
+      </div>
+      <div class="ctrl">
+        <label>Target P/E Multiple <span id="pe-out">18×</span></label>
+        <input type="range" id="pe" min="10" max="35" step="1" value="18" oninput="updateVal('pe','×')">
+      </div>
+      <div class="ctrl">
+        <label>EPS Estimate (FY2026) <span id="eps-out">$42</span></label>
+        <input type="range" id="eps" min="20" max="60" step="1" value="42" oninput="updateVal('eps','$',true)">
+      </div>
+      <div class="ctrl">
+        <label>AI Memory Demand Multiplier <span id="ai-out">1.3×</span></label>
+        <input type="range" id="ai" min="0.8" max="2.0" step="0.1" value="1.3" oninput="updateVal('ai','×')">
+      </div>
+      <div class="ctrl">
+        <label>Time Horizon <span id="yrs-out">2 yrs</span></label>
+        <input type="range" id="yrs" min="1" max="4" step="1" value="2" oninput="updateVal('yrs',' yrs')">
+      </div>
+      <div class="ctrl">
+        <label>Market Sentiment (0=Bear / 10=Bull) <span id="sent-out">7/10</span></label>
+        <input type="range" id="sent" min="0" max="10" step="1" value="7" oninput="updateSent()">
+      </div>
+    </div>
+
+    <div class="pred-output">
+      <div>
+        <div class="pred-label">Predicted Price Target</div>
+        <div class="pred-price-val" id="pred-price">$752</div>
+      </div>
+      <div class="upside-badge upside-pos" id="pred-upside">+86% upside</div>
+    </div>
+
+    <div class="legend">
+      <div class="leg"><div class="leg-dot" style="background:#4f8ef7"></div>Projected price</div>
+      <div class="leg"><div class="leg-dot" style="background:#6b7280;"></div>Current price (live)</div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="predChart"></canvas>
+    </div>
+
+    <div class="factors">
+      <div class="factor"><span class="f-label">HBM Demand</span><div class="f-bar" style="background:#22d3a0"></div><span class="f-status f-green">Very High</span></div>
+      <div class="factor"><span class="f-label">Supply Tightness</span><div class="f-bar" style="background:#22d3a0"></div><span class="f-status f-green">Through 2030</span></div>
+      <div class="factor"><span class="f-label">Valuation</span><div class="f-bar" style="background:#4f8ef7"></div><span class="f-status f-blue">Undervalued</span></div>
+      <div class="factor"><span class="f-label">Cycle Risk</span><div class="f-bar" style="background:#f59e0b"></div><span class="f-status f-amber">Moderate</span></div>
+      <div class="factor"><span class="f-label">AI Tailwind</span><div class="f-bar" style="background:#22d3a0"></div><span class="f-status f-green">Structural</span></div>
+      <div class="factor"><span class="f-label">Geopolitical</span><div class="f-bar" style="background:#f59e0b"></div><span class="f-status f-amber">Watch Taiwan</span></div>
+    </div>
+  </div>
+
+  <!-- Financials Tab -->
+  <div id="tab-financials" class="tab-panel">
+    <table>
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th class="num">FY2024</th>
+          <th class="num">FY2025</th>
+          <th class="num">FY2026E</th>
+          <th class="num">FY2027E</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Revenue ($B)</td><td class="num">25.1</td><td class="num">37.4</td><td class="num g">~78–90</td><td class="num g">~110+</td></tr>
+        <tr><td>Gross Margin</td><td class="num">22.6%</td><td class="num">36.2%</td><td class="num g">~60–70%</td><td class="num g">~72%</td></tr>
+        <tr><td>EPS (GAAP)</td><td class="num">$1.30</td><td class="num">$8.54</td><td class="num g">~$38–$42</td><td class="num g">~$54+</td></tr>
+        <tr><td>Operating Cash Flow ($B)</td><td class="num">8.5</td><td class="num">12.4</td><td class="num g">~35+</td><td class="num g">~50+</td></tr>
+        <tr><td>Forward P/E</td><td class="num">—</td><td class="num">47×</td><td class="num b">~10–12×</td><td class="num b">~7×</td></tr>
+        <tr><td>Q3 FY2026 Guidance (Rev)</td><td class="num" colspan="2">—</td><td class="num g" colspan="2">~$33.5B · EPS ~$19.15</td></tr>
+      </tbody>
+    </table>
+    <div class="chart-wrap" style="margin-top:1.5rem">
+      <canvas id="finChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Scenarios Tab -->
+  <div id="tab-scenarios" class="tab-panel">
+    <div class="scenarios">
+      <div class="sc sc-bull">
+        <div class="sc-label">Bull Case · 1–2yr</div>
+        <div class="sc-price">$750–900</div>
+        <div class="sc-up" id="sc-bull-up">+85% to +122% upside</div>
+        <div class="sc-desc">HBM shortage persists. AI capex accelerates. P/E re-rates to 20×+. Q3 blowout continues the trend through 2027.</div>
+      </div>
+      <div class="sc sc-base">
+        <div class="sc-label">Base Case · 1–2yr</div>
+        <div class="sc-price">$500–600</div>
+        <div class="sc-up" id="sc-base-up">+24% to +48% upside</div>
+        <div class="sc-desc">Demand stays strong, modest P/E expansion to 15×, EPS hits $40. Analyst consensus target ~$530.</div>
+      </div>
+      <div class="sc sc-bear">
+        <div class="sc-label">Bear Case · 1–2yr</div>
+        <div class="sc-price">$200–300</div>
+        <div class="sc-up" id="sc-bear-up">–26% to –50% downside</div>
+        <div class="sc-desc">Memory oversupply returns. AI capex freeze. Macro recession hits DRAM pricing. Memory cycle turns sharply.</div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="bullChart"></canvas>
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    <strong>⚠ DISCLAIMER:</strong> This model is built for <strong>Micron Technology (NASDAQ: MU) only</strong> and cannot be applied to other stocks. It is for educational and research purposes only and does not constitute financial advice, a solicitation, or a recommendation to buy or sell any security. Stock predictions are inherently uncertain. Live price data is fetched from public APIs and may be delayed. Past performance does not guarantee future results. Always consult a licensed financial advisor before making investment decisions. Data sourced from Yahoo Finance, Micron Investor Relations, and Wall Street consensus estimates.
+  </div>
+
+  <footer>
+    Built by <a href="https://github.com/Tasriful_Kabir" target="_blank">@Tasriful_Kabir</a> · MU Prediction Model · Live Data: Yahoo Finance · <span id="footer-updated"></span>
+  </footer>
+
+</div>
+
+<script>
+  // ─── Live price state ───────────────────────────────────────────────────────
+  let currentPrice = 404.35; // fallback price
+  let priceLoaded = false;
+  let predChart, finChart, bullChart;
+
+  // ─── CORS proxies to try in order ──────────────────────────────────────────
+  // We use allorigins.win as a reliable free CORS proxy for Yahoo Finance
+  const TICKER = 'MU';
+
+  async function fetchLivePrice(manual = false) {
+    const btn = document.getElementById('refresh-btn');
+    btn.classList.add('spinning');
+
+    // Try multiple free data sources in order
+    const sources = [
+      fetchYahooViaProxy,
+      fetchYahooAlt,
+      fetchPolygon,
+    ];
+
+    let success = false;
+    for (const source of sources) {
+      try {
+        const data = await source();
+        if (data && data.price > 0) {
+          updatePriceUI(data);
+          success = true;
+          break;
+        }
+      } catch (e) {
+        // try next source
+      }
+    }
+
+    if (!success) {
+      // All sources failed — show fallback with note
+      document.getElementById('price-change-display').textContent = 'Using cached price';
+      document.getElementById('price-change-display').style.color = 'var(--warn)';
+      if (!priceLoaded) {
+        document.getElementById('live-price').textContent = '$' + currentPrice.toFixed(2);
+        document.getElementById('live-badge').style.display = 'none';
+        const ts = document.getElementById('last-updated');
+        ts.textContent = 'Live data unavailable — market may be closed';
+      }
+    }
+
+    btn.classList.remove('spinning');
+  }
+
+  // Source 1: Yahoo Finance via allorigins CORS proxy
+  async function fetchYahooViaProxy() {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${TICKER}?interval=1d&range=2d`;
+    const proxied = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+    const resp = await fetch(proxied, { signal: AbortSignal.timeout(6000) });
+    const outer = await resp.json();
+    const json = JSON.parse(outer.contents);
+    const meta = json.chart.result[0].meta;
+    const price = meta.regularMarketPrice;
+    const prev = meta.chartPreviousClose;
+    const change = price - prev;
+    const pct = (change / prev) * 100;
+    return { price, change, pct, source: 'Yahoo Finance' };
+  }
+
+  // Source 2: Yahoo Finance direct (works when CORS is not an issue / GitHub Pages)
+  async function fetchYahooAlt() {
+    const url = `https://query2.finance.yahoo.com/v8/finance/chart/${TICKER}?interval=1m&range=1d`;
+    const resp = await fetch(url, {
+      signal: AbortSignal.timeout(6000),
+      headers: { 'Accept': 'application/json' }
+    });
+    const json = await resp.json();
+    const meta = json.chart.result[0].meta;
+    const price = meta.regularMarketPrice;
+    const prev = meta.chartPreviousClose;
+    const change = price - prev;
+    const pct = (change / prev) * 100;
+    return { price, change, pct, source: 'Yahoo Finance' };
+  }
+
+  // Source 3: Stooq (no API key required, plain JSON)
+  async function fetchPolygon() {
+    const url = `https://stooq.com/q/l/?s=${TICKER.toLowerCase()}.us&f=sd2t2ohlcvn&h&e=json`;
+    const proxied = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+    const resp = await fetch(proxied, { signal: AbortSignal.timeout(6000) });
+    const outer = await resp.json();
+    const json = JSON.parse(outer.contents);
+    const sym = json.symbols[0];
+    const price = parseFloat(sym.close);
+    const open = parseFloat(sym.open);
+    const change = price - open;
+    const pct = (change / open) * 100;
+    return { price, change, pct, source: 'Stooq' };
+  }
+
+  function updatePriceUI({ price, change, pct, source }) {
+    const prevPrice = currentPrice;
+    currentPrice = price;
+    priceLoaded = true;
+
+    // Update main price display
+    const priceEl = document.getElementById('live-price');
+    const oldText = priceEl.textContent;
+    priceEl.textContent = '$' + price.toFixed(2);
+
+    // Flash animation on price change
+    if (oldText !== '—' && oldText !== priceEl.textContent) {
+      priceEl.classList.remove('flash-green', 'flash-red');
+      void priceEl.offsetWidth;
+      priceEl.classList.add(price >= prevPrice ? 'flash-green' : 'flash-red');
+    }
+
+    // Change indicator
+    const sign = change >= 0 ? '+' : '';
+    const changeEl = document.getElementById('price-change-display');
+    changeEl.textContent = `${sign}${change.toFixed(2)} (${sign}${pct.toFixed(2)}%) today`;
+    changeEl.style.color = change >= 0 ? 'var(--accent2)' : 'var(--danger)';
+
+    // Live badge
+    document.getElementById('live-badge').style.display = 'inline-flex';
+
+    // Timestamp
+    const now = new Date();
+    const ts = document.getElementById('last-updated');
+    ts.textContent = `Updated ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+    const footer = document.getElementById('footer-updated');
+    if (footer) footer.textContent = `Price as of ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+    // Update dynamic Forward P/E (price / FY2026E EPS of ~$42)
+    const eps26 = 42;
+    const fwdPE = (price / eps26).toFixed(1);
+    document.getElementById('live-pe').textContent = `~${fwdPE}×`;
+
+    // Update scenario upside percentages dynamically
+    updateScenarioUpsides(price);
+
+    // Re-render prediction chart with new baseline
+    computeAndRender();
+
+    // Update bull chart with new current price
+    if (bullChart) {
+      bullChart.data.datasets[0].data[1] = price;
+      bullChart.update('none');
+    }
+  }
+
+  function updateScenarioUpsides(price) {
+    const bull1 = Math.round((750 / price - 1) * 100);
+    const bull2 = Math.round((900 / price - 1) * 100);
+    const base1 = Math.round((500 / price - 1) * 100);
+    const base2 = Math.round((600 / price - 1) * 100);
+    const bear1 = Math.round((200 / price - 1) * 100);
+    const bear2 = Math.round((300 / price - 1) * 100);
+
+    const fmt = n => (n >= 0 ? '+' : '') + n + '%';
+    document.getElementById('sc-bull-up').textContent = `${fmt(bull1)} to ${fmt(bull2)} upside`;
+    document.getElementById('sc-base-up').textContent = `${fmt(base1)} to ${fmt(base2)} upside`;
+    document.getElementById('sc-bear-up').textContent = `${fmt(bear1)} to ${fmt(bear2)} downside`;
+  }
+
+  // ─── Prediction engine ──────────────────────────────────────────────────────
+  function updateVal(id, suffix, isPre = false) {
+    const v = parseFloat(document.getElementById(id).value);
+    const out = document.getElementById(id + '-out');
+    if (id === 'ai') out.textContent = v.toFixed(1) + suffix;
+    else if (isPre) out.textContent = suffix + Math.round(v);
+    else out.textContent = Math.round(v) + suffix;
+    computeAndRender();
+  }
+
+  function updateSent() {
+    const v = document.getElementById('sent').value;
+    document.getElementById('sent-out').textContent = v + '/10';
+    computeAndRender();
+  }
+
+  function calcPrice() {
+    const eps = +document.getElementById('eps').value;
+    const pe = +document.getElementById('pe').value;
+    const rev = +document.getElementById('rev').value;
+    const ai = +parseFloat(document.getElementById('ai').value).toFixed(1);
+    const yrs = +document.getElementById('yrs').value;
+    const sent = +document.getElementById('sent').value;
+    const sentMult = 0.85 + (sent / 10) * 0.35;
+    const revBoost = 1 + (rev - 50) / 400;
+    const price = Math.round(eps * pe * ai * sentMult * revBoost);
+    return { price, yrs };
+  }
+
+  function computeAndRender() {
+    const { price, yrs } = calcPrice();
+    const upside = Math.round((price / currentPrice - 1) * 100);
+    document.getElementById('pred-price').textContent = '$' + price.toLocaleString();
+    const el = document.getElementById('pred-upside');
+    el.textContent = (upside >= 0 ? '+' : '') + upside + '% upside';
+    el.className = 'upside-badge ' + (upside >= 0 ? 'upside-pos' : 'upside-neg');
+    renderPredChart(price, yrs);
+  }
+
+  function buildLabels(yrs) {
+    const labels = [];
+    const now = new Date();
+    for (let m = 0; m <= yrs * 12; m += 3) {
+      const d = new Date(now.getFullYear(), now.getMonth() + m);
+      labels.push(d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }));
+    }
+    return labels;
+  }
+
+  function buildPrices(target, yrs) {
+    const pts = Math.floor(yrs * 4) + 1;
+    return Array.from({ length: pts }, (_, i) => {
+      const t = i / (pts - 1);
+      return Math.round(currentPrice + (target - currentPrice) * (1 - Math.pow(1 - t, 1.6)));
+    });
+  }
+
+  function renderPredChart(target, yrs) {
+    const labels = buildLabels(yrs);
+    const prices = buildPrices(target, yrs);
+    const flat = Array(labels.length).fill(currentPrice);
+    if (predChart) {
+      predChart.data.labels = labels;
+      predChart.data.datasets[0].data = prices;
+      predChart.data.datasets[1].data = flat;
+      predChart.update('none');
+      return;
+    }
+    predChart = new Chart(document.getElementById('predChart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Projected', data: prices, borderColor: '#4f8ef7', backgroundColor: 'rgba(79,142,247,0.07)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#4f8ef7', pointBorderColor: '#0a0c0e', pointBorderWidth: 2 },
+          { label: 'Current', data: flat, borderColor: '#6b7280', borderDash: [5,4], pointRadius: 0, borderWidth: 1 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => '$' + c.raw.toLocaleString() }, backgroundColor: '#181b1e', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, titleColor: '#9ca3af', bodyColor: '#e8eaec' } },
+        scales: {
+          y: { ticks: { callback: v => '$' + Math.round(v), color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' }, border: { color: 'rgba(255,255,255,0.07)' } },
+          x: { ticks: { autoSkip: false, maxRotation: 30, color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { display: false }, border: { color: 'rgba(255,255,255,0.07)' } }
+        }
+      }
+    });
+  }
+
+  function buildFinChart() {
+    finChart = new Chart(document.getElementById('finChart'), {
+      type: 'bar',
+      data: {
+        labels: ['FY2024', 'FY2025', 'FY2026E', 'FY2027E'],
+        datasets: [
+          { label: 'Revenue ($B)', data: [25.1, 37.4, 84, 110], backgroundColor: ['rgba(79,142,247,0.4)','rgba(79,142,247,0.5)','#4f8ef7','#185fa5'], borderRadius: 4, yAxisID: 'y' },
+          { label: 'EPS ($)', data: [1.30, 8.54, 40, 54], backgroundColor: ['rgba(34,211,160,0.4)','rgba(34,211,160,0.5)','#22d3a0','#0f9b74'], borderRadius: 4, yAxisID: 'y2' }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { backgroundColor: '#181b1e', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, titleColor: '#9ca3af', bodyColor: '#e8eaec' } },
+        scales: {
+          y: { title: { display: true, text: 'Revenue ($B)', color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, ticks: { color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' }, border: { color: 'rgba(255,255,255,0.07)' } },
+          y2: { position: 'right', title: { display: true, text: 'EPS ($)', color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, ticks: { color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { display: false }, border: { color: 'rgba(255,255,255,0.07)' } },
+          x: { ticks: { color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { display: false }, border: { color: 'rgba(255,255,255,0.07)' } }
+        }
+      }
+    });
+  }
+
+  function buildBullChart() {
+    bullChart = new Chart(document.getElementById('bullChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Bear Case', 'Current Price', 'Base Case', 'Bull Case'],
+        datasets: [{
+          data: [250, currentPrice, 550, 825],
+          backgroundColor: ['rgba(239,68,68,0.6)', 'rgba(107,114,128,0.6)', 'rgba(79,142,247,0.7)', 'rgba(34,211,160,0.7)'],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => '$' + c.raw.toLocaleString() }, backgroundColor: '#181b1e', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, titleColor: '#9ca3af', bodyColor: '#e8eaec' } },
+        scales: {
+          y: { ticks: { callback: v => '$' + v, color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' }, border: { color: 'rgba(255,255,255,0.07)' } },
+          x: { ticks: { color: '#6b7280', font: { family: 'DM Mono', size: 11 } }, grid: { display: false }, border: { color: 'rgba(255,255,255,0.07)' } }
+        }
+      }
+    });
+  }
+
+  function showTab(name, el) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    el.classList.add('active');
+    if (name === 'financials' && !finChart) buildFinChart();
+    if (name === 'scenarios' && !bullChart) buildBullChart();
+  }
+
+  // ─── Auto-refresh every 60 seconds ─────────────────────────────────────────
+  function startAutoRefresh() {
+    setInterval(() => fetchLivePrice(false), 60000);
+  }
+
+  // ─── Init ───────────────────────────────────────────────────────────────────
+  computeAndRender();
+  fetchLivePrice(false);
+  startAutoRefresh();
+</script>
+</body>
+</html>
